@@ -19,7 +19,7 @@ class PulseGuardEngine:
     def check_rate_limit(self, ip: str, now: float) -> tuple[bool, int]:
         q = self.ip_windows.setdefault(ip, deque())
         cutoff = now - self.window_seconds
-        while q and q < cutoff:
+        while q and q[0] < cutoff:
             q.popleft()
         q.append(now)
         count = len(q)
@@ -51,7 +51,7 @@ class PulseGuardEngine:
                 self.model.fit(np.array(self.feature_buffer))
                 self.is_trained = True
             pred = self.model.predict([vec])
-            ml_anomaly = bool(pred == -1)
+            ml_anomaly = bool(pred[0] == -1)
 
         reasons = []
         if is_rate_limited:

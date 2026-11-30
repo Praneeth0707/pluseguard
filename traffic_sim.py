@@ -8,7 +8,7 @@ ATTACKER_IP = "45.33.12.99"
 
 
 async def run_simulator():
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=30.0) as client:
         step = 0
         while True:
             step += 1
@@ -22,7 +22,7 @@ async def run_simulator():
                         "latency_ms": round(random.uniform(15, 45), 1),
                         "payload_kb": 0.8,
                     }
-                    await client.post("http://127.0.0", json=payload)
+                    await client.post("http://127.0.0.1:8000/ingest", json=payload)
             else:
                 is_spike = random.random() < 0.06
                 payload = {
@@ -33,7 +33,7 @@ async def run_simulator():
                     "latency_ms": round(random.uniform(650, 1400) if is_spike else random.uniform(25, 95), 1),
                     "payload_kb": round(random.uniform(1.0, 8.0), 2),
                 }
-                await client.post("http://127.0.0", json=payload)
+                await client.post("http://127.0.0.1:8000/ingest", json=payload)
             await asyncio.sleep(0.15)
 
 
