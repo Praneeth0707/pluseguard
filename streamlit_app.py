@@ -31,7 +31,7 @@ class PulseGuardEngine:
     def analyze_event(self, event: dict) -> dict:
         now = time.time()
         self.total_events += 1
-        ip = event["ip"]
+        ip = str(event["ip"])
         latency = float(event["latency_ms"])
         status = int(event["status_code"])
         payload_kb = float(event.get("payload_kb", 1.0))
@@ -80,6 +80,31 @@ class PulseGuardEngine:
         }
 
 
+def make_demo_csv() -> bytes:
+    rows = []
+    endpoints = ["/api/v1/login", "/api/v1/search", "/api/v1/checkout", "/api/v1/profile"]
+    for i in range(60):
+        is_spike = i in (28, 44, 53)
+        rows.append({
+            "ip": f"192.168.1.{10 + (i % 20)}",
+            "endpoint": "/api/v1/checkout" if is_spike else random.choice(endpoints),
+            "method": "GET",
+            "status_code": 503 if is_spike else 200,
+            "latency_ms": 1350.0 if is_spike else round(random.uniform(30, 85), 1),
+            "payload_kb": 2.4,
+        })
+    for _ in range(40):
+        rows.append({
+            "ip": "45.33.12.99",
+            "endpoint": "/api/v1/login",
+            "method": "POST",
+            "status_code": 401,
+            "latency_ms": 21.5,
+            "payload_kb": 0.8,
+        })
+    return pd.DataFrame(rows).to_csv(index=False).encode("utf-8")
+
+
 st.set_page_config(page_title="PulseGuard | Real-Time Anomaly Engine", layout="wide")
 st.title("PulseGuard — Real-Time API Log & Anomaly Detection Engine")
 st.caption("Sliding-Window Rate Limiter • Z-Score Latency Spike Detection • Isolation Forest ML")
@@ -88,6 +113,29 @@ if "engine" not in st.session_state:
     st.session_state.engine = PulseGuardEngine()
     st.session_state.logs = []
 
+# --- CSV Upload & Demo File Section ---
+u1, u2 = st.columns([3, 1])
+with u1:
+    uploaded = st.file_uploader("Upload Server Log CSV (columns: ip, endpoint, method, status_code, latency_ms, payload_kb)", type=["csv"])
+with u2:
+    st.write("")
+    st.write("")
+    st.download_button("Download Demo CSV (100 rows)", data=make_demo_csv(), file_name="demo_server_logs.csv", mime="text/csv", use_container_width=True)
+
+if uploaded is not None:
+    if st.button("Scan Uploaded CSV File", type="primary"):
+        df_in = pd.read_csv(uploaded)
+        required = {"ip", "endpoint", "method", "status_code", "latency_ms"}
+        if not required.issubset(df_in.columns):
+            st.error(f"CSV must contain columns: {', '.join(sorted(required))}")
+        else:
+            for row in df_in.to_dict(orient="records"):
+                st.session_state.logs.insert(0, st.session_state.engine.analyze_event(row))
+            st.success(f"Scanned {len(df_in)} log rows from {uploaded.name}!")
+
+st.divider()
+
+# --- Live Simulation Buttons ---
 col1, col2, col3 = st.columns(3)
 with col1:
     if st.button("Simulate Normal + Spike Traffic (+25)", use_container_width=True):
@@ -123,7 +171,7 @@ with col3:
         st.session_state.engine = PulseGuardEngine()
         st.session_state.logs = []
 
-st.session_state.logs = st.session_state.logs[:100]
+st.session_state.logs = st.session_state.logs[:150]
 eng = st.session_state.engine
 
 m1, m2, m3 = st.columns(3)
@@ -139,4 +187,4 @@ if st.session_state.logs:
         use_container_width=True,
     )
 else:
-    st.info("Click a simulation button above to stream live API events into PulseGuard.")
+    st.info("Upload a CSV log file above or click a simulation button to analyze API traffic.")
